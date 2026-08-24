@@ -1,0 +1,253 @@
+-- ==========================================
+-- TS SCRIPT FOR ROBLOX (MM2) + GUI MENU
+-- ==========================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- State Variables
+local ESP_Enabled = false
+local Aimbot_Enabled = false
+local Fly_Enabled = false
+local AutoGun_Enabled = false
+local FlySpeed = 50 -- ค่าเริ่มต้นความเร็วบิน (1 - 300)
+
+-------------------------------------------------
+-- GUI MENU (สร้างหน้าต่างเมนู UI)
+-------------------------------------------------
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "TS_MenuGui"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+
+-- ปุ่มเปิด/ปิด เมนูหลัก
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Size = UDim2.new(0, 70, 0, 35)
+ToggleButton.Position = UDim2.new(0, 20, 0, 50)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ToggleButton.BorderColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 14
+ToggleButton.Font = Enum.Font.SourceSansBold
+ToggleButton.Text = "TS MENU"
+ToggleButton.Parent = ScreenGui
+
+-- กรอบหน้าต่างหลัก
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 260, 0, 320)
+MainFrame.Position = UDim2.new(0, 20, 0, 100)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+MainFrame.BorderColor3 = Color3.fromRGB(80, 80, 80)
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+-- เปิด/ปิด เมนูเมื่อกดปุ่ม TS MENU
+ToggleButton.MouseButton1Click:Connect(function()
+    MainFrame.Visible = not MainFrame.Visible
+end)
+
+-- หัวข้อเมนู
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, 0, 0, 40)
+TitleLabel.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 16
+TitleLabel.Font = Enum.Font.SourceSansBold
+TitleLabel.Text = "TS SCRIPT - MM2"
+TitleLabel.Parent = MainFrame
+
+-- ฟังก์ชันสร้างปุ่ม Toggle ใน UI
+local function CreateToggleButton(name, posY, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 240, 0, 35)
+    btn.Position = UDim2.new(0, 10, 0, posY)
+    btn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.SourceSans
+    btn.Text = name .. ": OFF"
+    btn.Parent = MainFrame
+    
+    local state = false
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        if state then
+            btn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+            btn.Text = name .. ": ON"
+        else
+            btn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+            btn.Text = name .. ": OFF"
+        end
+        callback(state)
+    end)
+end
+
+-- สร้างปุ่มฟังก์ชันทั้ง 4
+CreateToggleButton("1. มองดูบทบาท (ESP)", 50, function(state) ESP_Enabled = state end)
+CreateToggleButton("2. ล็อคฆาตกร (Aimbot)", 90, function(state) Aimbot_Enabled = state end)
+CreateToggleButton("3. บิน (Fly)", 130, function(state) Fly_Enabled = state end)
+CreateToggleButton("4. เก็บปืนออโต้ (Auto Gun)", 170, function(state) AutoGun_Enabled = state end)
+
+-- ช่องปรับความเร็วบิน (1 - 300)
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(0, 240, 0, 20)
+SpeedLabel.Position = UDim2.new(0, 10, 0, 220)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedLabel.TextSize = 14
+SpeedLabel.Font = Enum.Font.SourceSans
+SpeedLabel.Text = "Fly Speed: 50 (1-300)"
+SpeedLabel.Parent = MainFrame
+
+local SpeedBox = Instance.new("TextBox")
+SpeedBox.Size = UDim2.new(0, 240, 0, 30)
+SpeedBox.Position = UDim2.new(0, 10, 0, 245)
+SpeedBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+SpeedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedBox.TextSize = 14
+SpeedBox.Font = Enum.Font.SourceSans
+SpeedBox.Text = "50"
+SpeedBox.Parent = MainFrame
+
+SpeedBox.FocusLost:Connect(function()
+    local val = tonumber(SpeedBox.Text)
+    if val then
+        FlySpeed = math.clamp(val, 1, 300)
+        SpeedBox.Text = tostring(FlySpeed)
+        SpeedLabel.Text = "Fly Speed: " .. FlySpeed .. " (1-300)"
+    else
+        SpeedBox.Text = tostring(FlySpeed)
+    end
+end)
+
+
+-------------------------------------------------
+-- HELPER: หาบทบาทผู้เล่น (Role Checker)
+-------------------------------------------------
+local function GetPlayerRole(player)
+    if not player or not player.Character then return "Innocent" end
+    local char = player.Character
+    local backpack = player:FindFirstChild("Backpack")
+    
+    local hasKnife = (char:FindFirstChild("Knife") or (backpack and backpack:FindFirstChild("Knife")))
+    local hasGun = (char:FindFirstChild("Gun") or (backpack and backpack:FindFirstChild("Gun")))
+    
+    if hasKnife then return "Murderer"
+    elseif hasGun then return "Sheriff"
+    else return "Innocent" end
+end
+
+
+-------------------------------------------------
+-- 1. มองดูบทบาท (ESP Highlights)
+-------------------------------------------------
+RunService.RenderStepped:Connect(function()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local char = player.Character
+            local highlight = char:FindFirstChild("TS_Highlight")
+            
+            if ESP_Enabled then
+                if not highlight then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "TS_Highlight"
+                    highlight.Parent = char
+                    highlight.FillTransparency = 0.3
+                    highlight.OutlineTransparency = 0.1
+                end
+                
+                local role = GetPlayerRole(player)
+                if role == "Murderer" then
+                    highlight.FillColor = Color3.fromRGB(255, 0, 0) -- ฆาตกร: สีแดง
+                elseif role == "Sheriff" then
+                    highlight.FillColor = Color3.fromRGB(0, 100, 255) -- นายอำเภอ: สีน้ำเงิน
+                else
+                    highlight.FillColor = Color3.fromRGB(0, 255, 0) -- ผู้บริสุทธิ์: สีเขียว
+                end
+            else
+                if highlight then highlight:Destroy() end
+            end
+        end
+    end
+end)
+
+
+-------------------------------------------------
+-- 2. ล็อคฆาตกร (Aimbot มองตามเป้าคนที่เป็นสีแดง)
+-------------------------------------------------
+RunService.RenderStepped:Connect(function()
+    if Aimbot_Enabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and GetPlayerRole(player) == "Murderer" then
+                if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                    local targetPos = player.Character.HumanoidRootPart.Position
+                    Camera.CFrame = CFrame.new(Camera.CFrame.Position, targetPos)
+                end
+            end
+        end
+    end
+end)
+
+
+-------------------------------------------------
+-- 3. บิน (หันหน้าจไปทางไหน บินไปทางนั้นตามปุ่มเดิน)
+-------------------------------------------------
+local BodyVelocity, BodyGyro = nil, nil
+
+RunService.Heartbeat:Connect(function()
+    local char = LocalPlayer.Character
+    if Fly_Enabled and char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Humanoid") then
+        local hrp = char.HumanoidRootPart
+        local humanoid = char.Humanoid
+        
+        if not BodyVelocity or BodyVelocity.Parent ~= hrp then
+            BodyVelocity = Instance.new("BodyVelocity")
+            BodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+            BodyVelocity.Parent = hrp
+        end
+        
+        if not BodyGyro or BodyGyro.Parent ~= hrp then
+            BodyGyro = Instance.new("BodyGyro")
+            BodyGyro.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+            BodyGyro.P = 9000
+            BodyGyro.Parent = hrp
+        end
+        
+        -- ล็อคมุมมองให้หันตามกล้องตลอดเวลาที่บิน
+        BodyGyro.CFrame = Camera.CFrame
+        local moveDir = humanoid.MoveDirection
+        
+        if moveDir.Magnitude > 0 then
+            -- บินไปตามทิศทางกล้อง+ปุ่มเดิน พร้อมปรับความเร็ว 1-300
+            BodyVelocity.Velocity = Camera.CFrame.LookVector * (moveDir.Z * -FlySpeed) + (Camera.CFrame.RightVector * (moveDir.X * FlySpeed)) + Vector3.new(0, Camera.CFrame.LookVector.Y * FlySpeed * math.abs(moveDir.Z), 0)
+            -- แบบเรียบง่าย: วิ่งหน้าตั้งตามมุมมองกล้อง
+            BodyVelocity.Velocity = Camera.CFrame.LookVector * math.abs(moveDir.Z) * FlySpeed + Camera.CFrame.RightVector * moveDir.X * FlySpeed
+        else
+            BodyVelocity.Velocity = Vector3.new(0, 0, 0)
+        end
+    else
+        if BodyVelocity then BodyVelocity:Destroy() BodyVelocity = nil end
+        if BodyGyro then BodyGyro:Destroy() BodyGyro = nil end
+    end
+end)
+
+
+-------------------------------------------------
+-- 4. เก็บปืนอัตโนมัติ (ดึงปืนที่ตกมาหาตัว)
+-------------------------------------------------
+task.spawn(function()
+    while task.wait(0.2) do
+        if AutoGun_Enabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = LocalPlayer.Character.HumanoidRootPart
+            for _, object in pairs(Workspace:GetDescendants()) do
+                if object:IsA("Tool") and (object.Name == "GunDrop" or object.Name == "Gun") and object:FindFirstChild("Handle") then
+                    object.Handle.CFrame = hrp.CFrame
+                end
+            end
+        end
+    end
+end)
